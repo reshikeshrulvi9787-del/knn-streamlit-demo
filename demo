@@ -1,0 +1,129 @@
+import React, { useState, useEffect, useRef } from "react";
+
+// Utility to generate synthetic data (simple blobs)
+function generateData() {
+  const data = [];
+  const centers = [
+    { x: -4, y: -2, label: 0 },
+    { x: 4, y: 0, label: 1 },
+    { x: 0, y: 5, label: 2 },
+  ];
+  const rand = (m) => (Math.random() - 0.5) * m;
+  for (let c of centers) {
+    for (let i = 0; i < 60; i++) {
+      data.push({ x: c.x + rand(2.5), y: c.y + rand(2.5), label: c.label });
+    }
+  }
+  return data;
+}
+
+// KNN Classifier
+function knnPredict(point, data, k) {
+  const distances = data
+    .map((d) => ({
+      dist: Math.hypot(point.x - d.x, point.y - d.y),
+      label: d.label,
+    }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, k);
+
+  const votes = {};
+  distances.forEach((d) => {
+    votes[d.label] = (votes[d.label] || 0) + 1;
+  });
+
+  return Object.keys(votes).reduce((a, b) => (votes[a] > votes[b] ? a : b));
+}
+
+export default function KNNInteractive() {
+  const canvasRef = useRef(null);
+  const [k, setK] = useState(5);
+  const [data, setData] = useState(generateData());
+  const [selectedLabel, setSelectedLabel] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const toCanvas = (p) => ({ x: (p.x + 10) * 25, y: h - (p.y + 10) * 25 });
+    const fromCanvas = (cx, cy) => ({ x: cx / 25 - 10, y: (h - cy) / 25 - 10 });
+
+    const step = 8;
+    for (let cx = 0; cx < w; cx += step) {
+      for (let cy = 0; cy < h; cy += step) {
+        const p = fromCanvas(cx, cy);
+        const label = knnPredict(p, data, k);
+        ctx.fillStyle = label == 0 ? "#ffe0e0" : label == 1 ? "#e0ffe0" : "#e0e0ff";
+        ctx.fillRect(cx, cy, step, step);
+      }
+    }
+
+    data.forEach((p) => {
+      const c = toCanvas(p);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = p.label == 0 ? "red" : p.label == 1 ? "green" : "blue";
+      ctx.fill();
+    });
+  }, [k, data]);
+
+  const handleCanvasClick = (e) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const newPoint = {
+      x: x / 25 - 10,
+      y: (600 - y) / 25 - 10,
+      label: selectedLabel,
+    };
+
+    setData((prev) => [...prev, newPoint]);
+  };
+
+  return (
+    <div className="p-4 max-w-xl mx-auto space-y-4">
+      <h1 className="text-2xl font-bold text-center">Interactive KNN Demo</h1>
+
+      <div className="space-y-3">
+        <div className="flex items-center space-x-4">
+          <label className="font-medium">k = {k}</label>
+          <input
+            type="range"
+            min="1"
+            max="20"
+            value={k}
+            onChange={(e) => setK(Number(e.target.value))}
+            className="w-full"
+          />
+        </div>
+
+        <div className="flex items-center space-x-4">
+          <label className="font-medium">Add Points as Label:</label>
+          <select
+            value={selectedLabel}
+            onChange={(e) => setSelectedLabel(Number(e.target.value))}
+            className="border rounded p-1"
+          >
+            <option value={0}>Class 0 (Red)</option>
+            <option value={1}>Class 1 (Green)</option>
+            <option value={2}>Class 2 (Blue)</option>
+          </select>
+        </div>
+      </div>
+
+      <canvas
+        ref={canvasRef}
+        width={600}
+        height={600}
+        onClick={handleCanvasClick}
+        className="border rounded-2xl shadow-md cursor-crosshair"
+      ></canvas>
+    </div>
+  );
+}
